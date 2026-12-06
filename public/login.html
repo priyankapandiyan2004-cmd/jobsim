@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Log in | JobSim</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="auth-wrap">
+  <section class="auth-side">
+    <div class="brand" style="padding:0"><span class="brand-mark"><i data-lucide="briefcase-business"></i></span>JobSim</div>
+    <h1>Practise the full placement process before the real one.</h1>
+    <p>Move through aptitude, coding, technical and HR rounds, one qualification at a time, with scores and feedback saved after every attempt.</p>
+    <ol class="steps"><li><span class="n">1</span>Aptitude test with a 20-minute timer</li><li><span class="n">2</span>Coding problems in Java, JavaScript or Python</li><li><span class="n">3</span>Technical interview questions</li><li><span class="n">4</span>HR interview with communication feedback</li></ol>
+  </section>
+  <section class="auth-main"><div class="auth-card card">
+    <h1>Welcome back</h1><p class="muted">Log in to continue your placement simulation.</p>
+    <form id="login-form" novalidate>
+      <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required><div class="field-error" data-err="email"></div></div>
+      <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required><div class="field-error" data-err="password"></div></div>
+      <button class="btn btn-primary btn-block" type="submit">Log in</button>
+    </form>
+    <p class="center small muted" style="margin:18px 0 0">New to JobSim? <a href="register.html">Create an account</a></p>
+    <p class="center small muted" style="margin:6px 0 0"><a href="admin.html">Administrator sign in</a></p>
+  </div></section>
+</div>
+<script src="vendor/lucide.min.js"></script><script src="js/auth.js"></script>
+</body></html>

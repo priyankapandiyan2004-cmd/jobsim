@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Create account | JobSim</title><link rel="stylesheet" href="css/style.css"></head>
+<body>
+<div class="auth-wrap">
+  <section class="auth-side">
+    <div class="brand" style="padding:0"><span class="brand-mark"><i data-lucide="briefcase-business"></i></span>JobSim</div>
+    <h1>Create your account and start Round 1.</h1>
+    <p>Pass each round to unlock the next. Your final placement report is ready once all four are cleared.</p>
+  </section>
+  <section class="auth-main"><div class="auth-card card">
+    <h1>Create account</h1><p class="muted">It takes under a minute.</p>
+    <form id="register-form" novalidate>
+      <div class="field"><label for="fullName">Full name</label><input id="fullName" name="fullName" autocomplete="name" required><div class="field-error" data-err="fullName"></div></div>
+      <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" autocomplete="email" required><div class="field-error" data-err="email"></div></div>
+      <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" required><div class="hint">At least 8 characters, with a letter and a number.</div><div class="field-error" data-err="password"></div></div>
+      <div class="field"><label for="confirmPassword">Confirm password</label><input id="confirmPassword" name="confirmPassword" type="password" autocomplete="new-password" required><div class="field-error" data-err="confirmPassword"></div></div>
+      <button class="btn btn-primary btn-block" type="submit">Create account</button>
+    </form>
+    <p class="center small muted" style="margin:18px 0 0">Already registered? <a href="login.html">Log in</a></p>
+  </div></section>
+</div>
+<script src="vendor/lucide.min.js"></script><script src="js/auth.js"></script>
+</body></html>

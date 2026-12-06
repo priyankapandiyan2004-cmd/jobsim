@@ -1,0 +1,20 @@
+const router = require('express').Router();
+const c = require('../controllers/adminController');
+const { protect } = require('../middleware/authMiddleware');
+const { adminOnly } = require('../middleware/adminMiddleware');
+
+router.use(protect, adminOnly);
+router.get('/students', c.students);
+router.get('/students/:id', c.studentDetail);
+router.get('/results', c.results);
+router.get('/questions', c.listQuestions);
+router.post('/questions', c.createQuestion);
+router.put('/questions/:id', c.updateQuestion);
+router.delete('/questions/:id', c.deleteQuestion);
+router.get('/problems', c.listProblems);
+router.post('/problems', c.createProblem);
+router.put('/problems/:id', c.updateProblem);
+router.delete('/problems/:id', c.deleteProblem);
+router.get('/settings', c.getSettings);
+router.put('/settings', c.updateSettings);
+module.exports = router;
