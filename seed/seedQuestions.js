@@ -98,6 +98,10 @@ const problems = [
 ];
 
 async function run() {
+  if (process.env.STORAGE_MODE !== 'mongodb') {
+    console.log('Question data is loaded automatically when the app starts in memory mode.');
+    return;
+  }
   await mongoose.connect(process.env.MONGO_URI);
   for (const q of [...aptitude, ...technical, ...hr]) {
     await Question.findOneAndUpdate({ roundType: q.roundType, question: q.question }, q, { upsert: true, runValidators: true, setDefaultsOnInsert: true });
@@ -107,4 +111,9 @@ async function run() {
   console.log(`Seeded ${aptitude.length} aptitude, ${technical.length} technical, ${hr.length} HR questions and ${problems.length} coding problems.`);
   await mongoose.disconnect();
 }
-run().catch(e => { console.error('Seeding failed:', e.message); process.exit(1); });
+
+module.exports = { aptitude, technical, hr, problems };
+
+if (require.main === module) {
+  run().catch(e => { console.error('Seeding failed:', e.message); process.exit(1); });
+}

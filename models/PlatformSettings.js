@@ -1,4 +1,14 @@
 const mongoose = require('mongoose');
+if (process.env.STORAGE_MODE !== 'mongodb') {
+  const model = require('../config/memoryStore').createMemoryModel('PlatformSettings');
+  model.get = async function () {
+    let settings = await this.findOne({ key: 'global' });
+    if (!settings) settings = await this.create({ key: 'global' });
+    return settings;
+  };
+  module.exports = model;
+  return;
+}
 
 const settingsSchema = new mongoose.Schema({
   key: { type: String, default: 'global', unique: true },

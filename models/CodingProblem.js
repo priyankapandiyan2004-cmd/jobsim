@@ -1,4 +1,8 @@
 const mongoose = require('mongoose');
+if (process.env.STORAGE_MODE !== 'mongodb') {
+  module.exports = require('../config/memoryStore').createMemoryModel('CodingProblem');
+  return;
+}
 
 const testCaseSchema = new mongoose.Schema({
   input: { type: String, default: '' },

@@ -1,4 +1,8 @@
 const mongoose = require('mongoose');
+if (process.env.STORAGE_MODE !== 'mongodb') {
+  module.exports = require('../config/memoryStore').createMemoryModel('User');
+  return;
+}
 
 const userSchema = new mongoose.Schema({
   fullName: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },

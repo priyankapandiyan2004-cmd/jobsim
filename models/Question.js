@@ -1,4 +1,8 @@
 const mongoose = require('mongoose');
+if (process.env.STORAGE_MODE !== 'mongodb') {
+  module.exports = require('../config/memoryStore').createMemoryModel('Question');
+  return;
+}
 
 // Used for all question-based rounds: aptitude, technical, hr
 const questionSchema = new mongoose.Schema({

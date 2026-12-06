@@ -6,6 +6,10 @@ const bcrypt = require('bcryptjs');
 const User = require('../models/User');
 
 async function run() {
+  if (process.env.STORAGE_MODE !== 'mongodb') {
+    console.log('Memory mode: set ADMIN_EMAIL and ADMIN_PASSWORD in .env before starting the server to create an admin account.');
+    return;
+  }
   const email = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const password = process.env.ADMIN_PASSWORD || '';
   if (!email || password.length < 8) { console.error('Set ADMIN_EMAIL and an ADMIN_PASSWORD of at least 8 characters in .env first.'); process.exit(1); }

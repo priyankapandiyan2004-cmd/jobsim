@@ -1,7 +1,7 @@
 # JobSim: Job Simulation and Interview Training Portal
 
 A four-round placement simulation: **Aptitude -> Coding -> Technical interview -> HR interview**.
-Stack: HTML/CSS/vanilla JS, Node.js + Express, MongoDB Atlas + Mongoose, JWT + bcryptjs.
+Stack: HTML/CSS/vanilla JS, Node.js + Express, JWT + bcryptjs. Data uses an in-memory store by default.
 All front-end libraries (Lucide, Chart.js, CodeMirror, jsPDF) and fonts are bundled in `public/vendor` and `public/fonts`, so the app needs no CDN.
 
 ## 1. Install and run
@@ -9,21 +9,23 @@ All front-end libraries (Lucide, Chart.js, CodeMirror, jsPDF) and fonts are bund
 ```bash
 cd jobsim-portal
 npm install
-cp .env.example .env        # Windows: copy .env.example .env
-# edit .env (see section 2), then:
-npm run seed                # loads questions + coding problems (safe to run again)
-npm run seed:admin          # creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD
 npm start                   # http://localhost:5000
 ```
 
-## 2. MongoDB Atlas setup
+The built-in questions, coding problems and default settings load automatically. Student accounts, answers, progress and results exist only in server memory and are cleared whenever the server restarts. No database or `.env` file is required for the default mode.
+
+To enable an admin account, create a local `.env` file and set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 8 characters), then start the server. The server generates a temporary JWT secret automatically in memory mode.
+
+## 2. Optional MongoDB setup
+
+MongoDB is optional. To use it instead of the default in-memory store:
 
 1. Create a free cluster at https://cloud.mongodb.com.
 2. **Database Access** -> add a database user (username + password).
 3. **Network Access** -> add your IP address (or `0.0.0.0/0` for a demo only).
 4. **Connect** -> Drivers -> copy the connection string and add a database name:
    `mongodb+srv://USER:PASSWORD@cluster0.xxxxx.mongodb.net/jobsim?retryWrites=true&w=majority`
-5. Put it in `.env` as `MONGO_URI`. If the password has special characters (`@`, `#`, `/`), URL-encode them.
+5. In `.env`, set `STORAGE_MODE=mongodb` and put the connection string in `MONGO_URI`. If the password has special characters (`@`, `#`, `/`), URL-encode them.
 6. Set `JWT_SECRET` to a long random string, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
 
 ## 3. How it works
@@ -57,7 +59,7 @@ Set `AI_API_KEY` (Anthropic API) and optionally `AI_MODEL`. Without it, the tran
 
 ## 5. Admin
 
-Admins cannot be created from the public sign-up. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env`, run `npm run seed:admin`, then sign in at `/admin.html`.
+Admins cannot be created from the public sign-up. In memory mode, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before starting the server; in MongoDB mode, run `npm run seed:admin`. Then sign in at `/admin.html`.
 Admin can view students and round scores, manage aptitude / technical / HR questions and coding problems, and change the passing percentage, aptitude timer and question counts.
 Technical/HR questions need at least 2 **rubric keywords**: the terms a good answer should mention.
 
@@ -65,16 +67,16 @@ Technical/HR questions need at least 2 **rubric keywords**: the terms a good ans
 
 ```bash
 npm start                 # in one terminal
-npm test                  # in another: ~80 API checks (needs seeded DB + admin)
+npm test                  # in another: ~80 API checks
 ```
-`npm test` registers a fresh user and walks all four rounds, including failed attempts, locked-round attacks, cross-user access and admin restrictions. It writes test users to your database; use a development database.
+For the in-memory mode, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` in `.env` before starting the server; the test process also needs those values. `npm test` registers a fresh user and walks all four rounds, including failed attempts, locked-round attacks, cross-user access and admin restrictions. In memory mode, test data disappears when the server stops.
 `tests/judge0Mock.js` + `tests/judge0-check.js` verify the Judge0 integration with a local stand-in (see comments in those files).
 
 Manual checklist: register -> dashboard shows R1 unlocked, R2-R4 locked -> fail R1 (answer wrong) -> R2 still locked -> retake and pass -> coding -> technical -> HR -> final report PDF -> history shows every attempt -> log in as admin and see the student.
 
 ## 7. Security notes
 
-* Passwords hashed with bcrypt; JWT (8 h) required on all private routes; role is read from the database, never from the request.
+* Passwords hashed with bcrypt; JWT (8 h) required on all private routes; role is read from the stored user record, never from the request.
 * Correct answers and hidden test cases are never sent before submission. Scores are computed only on the server; client-sent scores are ignored.
 * Helmet with a same-origin Content-Security-Policy, rate limits on login/register and code runs, input validation and size limits.
 * **Token storage limitation:** the JWT is kept in `localStorage`, so any XSS bug could steal it. The app escapes all user text and uses a strict CSP to reduce that risk. A production system would use `HttpOnly` secure cookies with CSRF protection.
@@ -84,11 +86,11 @@ Manual checklist: register -> dashboard shows R1 unlocked, R2-R4 locked -> fail 
 
 | Problem | Fix |
 |---|---|
-| `MongoDB connection failed ... ENOTFOUND / ECONNREFUSED` | Check `MONGO_URI`; internet access; Atlas **Network Access** allows your IP. |
+| `MongoDB connection failed ... ENOTFOUND / ECONNREFUSED` | If using MongoDB, check `STORAGE_MODE=mongodb`, `MONGO_URI`, internet access and Atlas **Network Access**. |
 | `bad auth` / `Authentication failed` | Wrong DB user/password in `MONGO_URI` (URL-encode special characters). |
-| `JWT_SECRET is missing` | Create `.env` from `.env.example` and set `JWT_SECRET` (16+ chars). |
-| Round says "No questions are available" | Run `npm run seed`. |
-| Admin login fails | Run `npm run seed:admin` after setting `ADMIN_EMAIL` and `ADMIN_PASSWORD` (8+ chars). |
+| `JWT_SECRET is missing` | In MongoDB mode, set `JWT_SECRET` (16+ characters). Memory mode generates a temporary secret automatically. |
+| Round says "No questions are available" | Built-in questions load automatically in memory mode. In MongoDB mode, run `npm run seed`. |
+| Admin login fails | In memory mode, set `ADMIN_EMAIL` and `ADMIN_PASSWORD` before starting the server. In MongoDB mode, run `npm run seed:admin` after setting them. |
 | Coding page shows DEMO banner | Judge0 is not configured (section 4). Expected behaviour. |
 | `Too many attempts` | Rate limit; wait a few minutes (tune `AUTH_RATE_LIMIT`, `CODE_RATE_LIMIT`). |
 | Port in use | Change `PORT` in `.env`. |

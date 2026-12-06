@@ -1,4 +1,8 @@
 const mongoose = require('mongoose');
+if (process.env.STORAGE_MODE !== 'mongodb') {
+  module.exports = require('../config/memoryStore').createMemoryModel('RoundProgress');
+  return;
+}
 
 const attemptSchema = new mongoose.Schema({
   score: Number,

@@ -1,4 +1,4 @@
-// Static descriptions of the four job roles. Question counts come from MongoDB.
+// Static descriptions of the four job roles.
 const ROLES = [
   {
     slug: 'frontend-developer',

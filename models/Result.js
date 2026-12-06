@@ -1,4 +1,8 @@
 const mongoose = require('mongoose');
+if (process.env.STORAGE_MODE !== 'mongodb') {
+  module.exports = require('../config/memoryStore').createMemoryModel('Result');
+  return;
+}
 
 // One document per submitted attempt of a round (aptitude / coding / technical / hr).
 // The final report is stored as a document with kind = 'final'.
