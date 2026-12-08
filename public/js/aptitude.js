@@ -3,12 +3,15 @@
   if (!initShell('aptitude')) return;
   const stage = document.getElementById('stage');
   const STORE = 'jobsim_apt_answers';
-  let questions = [], answers = {}, current = 0, endAt = 0, timerId = null, submitting = false;
+  let questions = [], answers = {}, current = 0, endAt = 0, timerId = null, submitting = false, voice = null, roundAnnounced = false;
+  const pageParams = new URLSearchParams(location.search);
+  const practice = pageParams.get('mode') === 'practice';
+  JobSim.setInterviewMode(practice ? 'practice' : 'complete', practice ? 1 : undefined, pageParams.get('new') === '1');
+  if (pageParams.has('new')) { pageParams.delete('new'); history.replaceState(null, '', location.pathname + (pageParams.toString() ? '?' + pageParams.toString() : '')); }
 
   async function init() {
     try {
       const { round, passMark } = await RoundIntro.status(1);
-      if (round.status === 'locked') { stage.innerHTML = RoundIntro.lockedHtml(1); icons(); return; }
       stage.innerHTML = RoundIntro.introHtml({
         roundNumber: 1, title: 'Aptitude', intro: 'Quantitative aptitude, logical reasoning and verbal ability in one timed test.', round, passMark,
         facts: [['clock', 'Time limit', '20 minutes'], ['list-checks', 'Questions', '20 questions'], ['target', 'Pass mark', passMark + '%']],
@@ -23,13 +26,15 @@
     const btn = document.getElementById('begin-btn');
     setLoading(btn, true, 'Starting');
     try {
-      await api('POST', '/api/rounds/1/start');
+      const started = await api('POST', '/api/rounds/1/start');
+      if (practice) JobSim.setPracticeAttemptId(started.practiceAttemptId);
       const data = await api('GET', '/api/aptitude/questions');
       questions = data.questions;
+      voiceIntro = `Round 1: Aptitude. ${data.durationSeconds / 60} minutes. You will answer numerical ability, logical reasoning and verbal ability questions. Choose one answer for each question. You may move between questions until you end the round.`;
       const saved = JSON.parse(sessionStorage.getItem(STORE) || 'null');
       const sig = questions.map(q => q.id).join(',');
-      answers = saved && saved.sig === sig ? saved.answers : {};
-      current = 0;
+      answers = data.savedAnswers || (saved && saved.sig === sig ? saved.answers : {});
+      current = 0; roundAnnounced = false;
       endAt = Date.now() + data.remainingSeconds * 1000;
       render(sig);
       timerId = setInterval(tick, 500);
@@ -37,9 +42,50 @@
     } catch (e) { toast(e.message, 'error'); setLoading(btn, false); }
   }
 
+  let saveTimer = null;
   const save = () => sessionStorage.setItem(STORE, JSON.stringify({ sig: questions.map(q => q.id).join(','), answers }));
+  function persistAnswers(immediate) {
+    if (saveTimer) clearTimeout(saveTimer);
+    const run = () => api('PUT', '/api/rounds/1/answers', { answers });
+    if (immediate) return run();
+    saveTimer = setTimeout(() => run().catch(error => toast(error.message, 'error')), 400);
+  }
   const answeredCount = () => Object.keys(answers).length;
   const fmt = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  let voiceIntro = '';
+
+  function readQuestion() {
+    const q = questions[current];
+    if (voice) voice.speak(`Question ${current + 1}. ${q.question}`);
+  }
+
+  function readOptions() {
+    const q = questions[current];
+    if (voice) voice.speak(q.options.map((option, i) => `Option ${'ABCD'[i]}. ${option}`).join(' '));
+  }
+
+  function selectSpokenOption(text) {
+    const q = questions[current];
+    const normalized = text.toLowerCase().replace(/[^a-z0-9 ]/g, ' ');
+    const letter = normalized.match(/\b(?:option|answer|choice)\s+([abcd])\b/) || normalized.match(/^\s*([abcd])\b/);
+    let selected = letter ? 'ABCD'.indexOf(letter[1].toUpperCase()) : -1;
+    if (selected < 0) selected = q.options.findIndex(option => normalized.includes(option.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').trim()));
+    if (selected < 0) {
+      if (voice) voice.setStatus('I could not match that to an option. Say option A, B, C or D, or choose an option on screen.');
+      return;
+    }
+    answers[q.id] = selected;
+    save();
+    persistAnswers();
+    stage.querySelectorAll('.option').forEach(button => {
+      const isSelected = Number(button.dataset.i) === selected;
+      button.classList.toggle('selected', isSelected);
+      button.setAttribute('aria-pressed', String(isSelected));
+    });
+    const counter = stage.querySelector('.test-bar .muted');
+    if (counter) counter.textContent = `Question ${current + 1} of ${questions.length} · ${answeredCount()} answered`;
+    if (voice) voice.setStatus(`Selected option ${'ABCD'[selected]}.`);
+  }
 
   function tick() {
     const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
@@ -49,9 +95,12 @@
   }
 
   function render() {
+    if (voice) voice.stop();
     const q = questions[current];
     const pct = Math.round((answeredCount() / questions.length) * 100);
+    if (window.JobSimCoaches) window.JobSimCoaches.setAnimationState('curious');
     stage.innerHTML = `
+      <div id="voice-tools"></div>
       <div class="test-bar"><div><strong>Aptitude Round</strong><div class="muted small">Question ${current + 1} of ${questions.length} &middot; ${answeredCount()} answered</div></div>
         <div style="flex:1;min-width:140px;max-width:340px"><div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span style="width:${pct}%"></span></div></div>
         <span class="timer" aria-live="off"><i data-lucide="clock"></i><span id="timer">--:--</span></span></div>
@@ -68,7 +117,16 @@
           <button class="btn btn-purple btn-block" id="submit-side" style="margin-top:16px"><i data-lucide="send"></i>Submit test</button></aside>
       </div>`;
     icons(); tick();
-    stage.querySelectorAll('.option').forEach(b => b.addEventListener('click', () => { answers[q.id] = Number(b.dataset.i); save(); render(); }));
+    voice = JobSimVoice.create(document.getElementById('voice-tools'), {
+      getQuestion: () => `Question ${current + 1}. ${questions[current].question}`,
+      getOptions: () => questions[current].options.map((option, i) => `Option ${'ABCD'[i]}. ${option}`).join(' '),
+      onTranscript: selectSpokenOption,
+      onListening: listening => { if (window.JobSimCoaches) window.JobSimCoaches.setAnimationState(listening ? 'listening' : 'curious'); },
+      onError: message => toast(message, 'warn')
+    });
+    if (!roundAnnounced) { roundAnnounced = true; voice.speak(voiceIntro, readQuestion); }
+    else readQuestion();
+    stage.querySelectorAll('.option').forEach(b => b.addEventListener('click', () => { answers[q.id] = Number(b.dataset.i); save(); persistAnswers(); render(); }));
     const on = (id, fn) => { const e = document.getElementById(id); if (e) e.addEventListener('click', fn); };
     on('prev', () => { current--; render(); }); on('next', () => { current++; render(); });
     on('clear', () => { delete answers[q.id]; save(); render(); });
@@ -85,8 +143,10 @@
     }
     submitting = true; clearInterval(timerId);
     try {
+      await persistAnswers(true);
       const res = await api('POST', '/api/aptitude/submit', { answers });
       sessionStorage.removeItem(STORE);
+      JobSim.setInterviewMode('complete');
       location.href = 'results.html?id=' + res.resultId;
     } catch (e) {
       submitting = false;

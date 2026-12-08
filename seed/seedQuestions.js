@@ -56,6 +56,10 @@ const technical = [
   ['OOP Concepts', 'What is the difference between method overloading and method overriding?', ['overloading', 'overriding', 'compile', 'runtime', 'parameters', 'subclass', 'same name'], 'medium'],
   ['Data Structures Basics', 'What is the difference between an array and a linked list?', ['array', 'linked list', 'contiguous', 'node', 'pointer', 'index', 'insertion', 'memory'], 'easy'],
   ['Computer Science Fundamentals', 'What is the difference between a process and a thread?', ['process', 'thread', 'memory', 'share', 'resource', 'lightweight', 'concurrent'], 'medium'],
+  ['Python', 'How do Python lists and tuples differ, and when would you choose each?', ['python', 'list', 'tuple', 'mutable', 'immutable', 'sequence', 'memory'], 'easy'],
+  ['Python', 'What is a generator in Python, and when can it be more useful than building a list?', ['python', 'generator', 'yield', 'iterator', 'memory', 'lazy', 'iteration'], 'medium'],
+  ['JavaScript', 'How do async and await help handle asynchronous work in JavaScript?', ['javascript', 'async', 'await', 'promise', 'error', 'try', 'catch'], 'medium'],
+  ['Problem Solving', 'How would you find duplicate values in an array efficiently, and what are the time and space costs?', ['array', 'set', 'hash', 'duplicate', 'time', 'space', 'complexity'], 'medium'],
   ['Project Explanation', 'Explain your academic project: its objective, the technologies you used and your own contribution.', ['objective', 'technology', 'database', 'frontend', 'backend', 'problem', 'contribution', 'result'], 'easy']
 ].map(r => ({ roundType: 'technical', category: r[0], question: r[1], keywords: r[2], difficulty: r[3] }));
 

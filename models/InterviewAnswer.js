@@ -8,6 +8,7 @@ const interviewAnswerSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   resultId: { type: mongoose.Schema.Types.ObjectId, ref: 'Result' },
   roundType: { type: String, enum: ['technical', 'hr'], required: true },
+  mode: { type: String, enum: ['complete', 'practice'], default: 'complete' },
   questionId: { type: mongoose.Schema.Types.ObjectId, ref: 'Question', required: true },
   question: String,
   answer: { type: String, default: '', maxlength: 4000 },

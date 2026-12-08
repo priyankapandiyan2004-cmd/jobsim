@@ -162,19 +162,23 @@ function defaults(modelName, values) {
     data.profile = { college: '', course: '', preferredRole: '', about: '', ...data.profile };
     data.createdAt = data.createdAt || now;
   } else if (modelName === 'RoundProgress') {
-    Object.assign(data, { status: 'locked', attempts: 0, bestScore: 0, latestScore: 0, isQualified: false, history: [], ...data });
+    Object.assign(data, { status: 'unlocked', attempts: 0, bestScore: 0, latestScore: 0, isQualified: false, history: [], savedAnswers: {}, ...data });
     data.updatedAt = data.updatedAt || now;
   } else if (modelName === 'PlatformSettings') {
-    Object.assign(data, { key: 'global', passingPercentage: 60, assessmentSettings: { aptitudeMinutes: 20, aptitudeQuestionCount: 20, codingProblemCount: 5 }, ...data });
+    Object.assign(data, { key: 'global', passingPercentage: 70, assessmentSettings: { aptitudeMinutes: 20, aptitudeQuestionCount: 20, codingProblemCount: 5 }, ...data });
   } else if (modelName === 'Question') {
     Object.assign(data, { options: [], explanation: '', keywords: [], difficulty: 'easy', active: true, ...data });
   } else if (modelName === 'CodingProblem') {
     Object.assign(data, { inputDescription: '', outputDescription: '', supportedLanguages: ['java', 'javascript', 'python'], sampleInput: '', sampleOutput: '', difficulty: 'easy', active: true, ...data });
   } else if (modelName === 'Result') {
     data.kind = data.kind || 'round';
+    data.mode = data.mode || 'complete';
     data.completedAt = data.completedAt || now;
   } else if (modelName === 'CodingSubmission' || modelName === 'InterviewAnswer') {
+    data.mode = data.mode || 'complete';
     data.createdAt = data.createdAt || now;
+  } else if (modelName === 'PracticeAttempt') {
+    Object.assign(data, { mode: 'practice', activeQuestionIds: [], savedAnswers: {}, startedAt: now, ...data });
   }
   return data;
 }

@@ -1,1 +1,1 @@
-module.exports = require('../services/interviewService')('hr', 4);
+module.exports = require('../services/interviewService')('role', 4);

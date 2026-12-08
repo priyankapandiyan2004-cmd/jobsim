@@ -1,14 +1,13 @@
-// Central place for pass/fail, unlocking and progress rules.
-// Every protected round API calls these functions, so the browser can never unlock a round.
+// Central place for pass/fail and progress rules.
 const RoundProgress = require('../models/RoundProgress');
 const PlatformSettings = require('../models/PlatformSettings');
 const { HttpError } = require('../middleware/errorHandler');
 
 const ROUNDS = {
-  1: { key: 'aptitude', title: 'Aptitude Round', page: 'aptitude.html', description: 'Timed test on quantitative, logical and verbal ability.' },
-  2: { key: 'coding', title: 'Technical / Coding Round', page: 'coding.html', description: 'Solve programming problems in Java, JavaScript or Python.' },
-  3: { key: 'technical', title: 'Technical Interview', page: 'technical.html', description: 'Answer HTML, CSS, JavaScript, Java, SQL, DBMS and OOP questions.' },
-  4: { key: 'hr', title: 'HR Interview', page: 'hr.html', description: 'Practise common HR questions and get communication feedback.' }
+  1: { key: 'aptitude', displayNumber: 1, title: 'Aptitude Round', page: 'aptitude.html', description: 'Timed test on quantitative, logical and verbal ability.', difficulty: 'Mixed' },
+  2: { key: 'coding', displayNumber: 3, title: 'Programming Round', page: 'coding.html', description: 'Solve programming problems in Java, JavaScript or Python.', difficulty: 'Beginner to intermediate' },
+  3: { key: 'technical', displayNumber: 2, title: 'Technical Interview', page: 'technical.html', description: 'Answer technical interview questions and explain core concepts.', difficulty: 'Intermediate' },
+  4: { key: 'hr', displayNumber: 4, title: 'HR Interview', page: 'hr.html', description: 'Join Maya for a voice-led HR interview tailored to your selected role.', difficulty: 'Intermediate' }
 };
 
 const round2 = n => Math.round(n * 100) / 100;
@@ -24,42 +23,36 @@ function validRound(n) {
   return n;
 }
 
-// Make sure the four progress documents exist and statuses agree with qualification.
+// Make sure the four progress documents exist and migrate any legacy locked status.
 async function ensureProgress(userId) {
   let docs = await RoundProgress.find({ userId }).sort({ roundNumber: 1 });
   if (docs.length < 4) {
     for (let n = 1; n <= 4; n++) {
       if (!docs.find(d => d.roundNumber === n)) {
         try {
-          await RoundProgress.create({ userId, roundNumber: n, status: n === 1 ? 'unlocked' : 'locked' });
+          await RoundProgress.create({ userId, roundNumber: n, status: 'unlocked' });
         } catch (e) { if (e.code !== 11000) throw e; }
       }
     }
     docs = await RoundProgress.find({ userId }).sort({ roundNumber: 1 });
   }
-  // Unlock any round whose previous round is qualified
-  for (let i = 1; i < 4; i++) {
-    if (docs[i].status === 'locked' && docs[i - 1].isQualified) {
-      docs[i].status = 'unlocked';
-      await docs[i].save();
+  for (const progress of docs) {
+    if (progress.status === 'locked') {
+      progress.status = progress.isQualified ? 'passed' : 'unlocked';
+      await progress.save();
     }
   }
   return docs;
 }
 
-// Throws unless the user has qualified in every earlier round.
+// Retained as the shared progress lookup used by protected round APIs.
 async function assertAccess(userId, n) {
   n = validRound(n);
   const docs = await ensureProgress(userId);
-  for (let i = 0; i < n - 1; i++) {
-    if (!docs[i].isQualified) {
-      throw new HttpError(403, `Round ${n} is locked. Pass Round ${i + 1} (${ROUNDS[i + 1].title}) first.`);
-    }
-  }
   return docs[n - 1];
 }
 
-// Record a finished attempt, update status and unlock the next round when passed.
+// Record a finished attempt without changing access to any other round.
 async function recordAttempt(userId, n, percentage) {
   const passMark = await getPassMark();
   const pct = round2(percentage);
@@ -73,11 +66,10 @@ async function recordAttempt(userId, n, percentage) {
   progress.status = progress.isQualified ? 'passed' : 'failed';
   progress.startedAt = undefined;
   progress.activeQuestionIds = [];
+  progress.activeRole = undefined;
+  progress.savedAnswers = {};
   progress.updatedAt = new Date();
   await progress.save();
-  if (passed && n < 4) {
-    await RoundProgress.updateOne({ userId, roundNumber: n + 1, status: 'locked' }, { status: 'unlocked' });
-  }
   return { passed, passMark, percentage: pct, progress };
 }
 

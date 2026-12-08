@@ -9,6 +9,7 @@ if (process.env.STORAGE_MODE !== 'mongodb') {
 const resultSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   kind: { type: String, enum: ['round', 'final'], default: 'round' },
+  mode: { type: String, enum: ['complete', 'practice'], default: 'complete', index: true },
   roundNumber: { type: Number, min: 1, max: 4 },
   roundName: String,
   percentage: { type: Number, min: 0, max: 100 },

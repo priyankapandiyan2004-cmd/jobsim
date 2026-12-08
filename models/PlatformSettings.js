@@ -12,7 +12,7 @@ if (process.env.STORAGE_MODE !== 'mongodb') {
 
 const settingsSchema = new mongoose.Schema({
   key: { type: String, default: 'global', unique: true },
-  passingPercentage: { type: Number, default: 60, min: 1, max: 100 },
+  passingPercentage: { type: Number, default: 70, min: 1, max: 100 },
   assessmentSettings: {
     aptitudeMinutes: { type: Number, default: 20, min: 1, max: 180 },
     aptitudeQuestionCount: { type: Number, default: 20, min: 5, max: 100 },

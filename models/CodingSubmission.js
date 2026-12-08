@@ -6,6 +6,7 @@ if (process.env.STORAGE_MODE !== 'mongodb') {
 
 const codingSubmissionSchema = new mongoose.Schema({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+  mode: { type: String, enum: ['complete', 'practice'], default: 'complete' },
   problemId: { type: mongoose.Schema.Types.ObjectId, ref: 'CodingProblem', required: true },
   language: { type: String, enum: ['java', 'javascript', 'python'], required: true },
   sourceCode: { type: String, required: true, maxlength: 20000 },

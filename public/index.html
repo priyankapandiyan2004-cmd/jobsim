@@ -1,23 +1,52 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JobSim: Placement Simulation Portal</title><meta name="description" content="Practise a four-round campus placement process: aptitude, coding, technical and HR interviews."><link rel="stylesheet" href="css/style.css"></head>
-<body>
-<header class="landing-nav"><div class="brand"><span class="brand-mark"><i data-lucide="briefcase-business"></i></span>JobSim</div>
-  <div style="display:flex;gap:10px"><a class="btn btn-ghost" style="color:#cdd7f3" href="login.html">Log in</a><a class="btn btn-purple" href="register.html">Get started</a></div></header>
-<section class="hero"><div class="hero-inner">
-  <div><h1>Four rounds. One placement process. Practise all of it.</h1>
-    <p>JobSim recreates the recruitment journey many companies use: an aptitude test, a coding round, a technical interview and an HR interview. Clear one round to unlock the next.</p>
-    <div class="hero-actions"><a class="btn btn-purple" href="register.html">Create free account</a><a class="btn btn-outline" href="login.html">I already have an account</a></div></div>
-  <div class="ladder" aria-label="The four rounds">
-    <div class="rung"><span class="n">1</span><div><strong>Aptitude</strong><small>Quantitative, logical and verbal, timed</small></div></div>
-    <div class="rung"><span class="n">2</span><div><strong>Coding</strong><small>Java, JavaScript or Python problems</small></div></div>
-    <div class="rung"><span class="n">3</span><div><strong>Technical interview</strong><small>HTML, SQL, DBMS, OOP and more</small></div></div>
-    <div class="rung"><span class="n">4</span><div><strong>HR interview</strong><small>Answers scored on a clear rubric</small></div></div>
-  </div></div></section>
-<section class="landing-section"><div class="grid grid-3">
-  <div class="feature"><div class="ico"><i data-lucide="lock-keyhole"></i></div><h3>Rounds unlock in order</h3><p class="muted">The server checks your qualification every time. Scores below the pass mark mean a retake, not a skip.</p></div>
-  <div class="feature"><div class="ico"><i data-lucide="list-checks"></i></div><h3>Feedback on every answer</h3><p class="muted">See which concepts you missed in interview answers and which aptitude areas need work.</p></div>
-  <div class="feature"><div class="ico"><i data-lucide="file-badge"></i></div><h3>A report from real results</h3><p class="muted">Clear all four rounds and download a PDF built from your saved scores.</p></div>
-</div></section>
-<footer class="site">JobSim is a practice tool. Reports are not a placement guarantee.</footer>
-<script src="vendor/lucide.min.js"></script><script src="js/auth.js"></script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>JobSim | Corporate Interview Simulation</title><meta name="description" content="Practise a four-round corporate recruitment process with voice interviews and skill analysis."><link rel="stylesheet" href="css/style.css"></head>
+<body class="landing-body">
+<header class="landing-nav"><a class="brand" href="index.html"><span class="brand-mark"><i data-lucide="briefcase"></i></span>JobSim</a>
+  <div style="display:flex;gap:10px"><a class="btn btn-ghost" style="color:#cdd7f3" href="login.html">Log in</a><a class="btn btn-purple" href="register.html">Create account</a></div></header>
+<main>
+  <section class="video-hero" aria-labelledby="hero-title">
+    <div class="intro-video">
+      <video id="intro-video" autoplay muted loop playsinline preload="metadata" aria-label="JobSim recruitment introduction">
+        <source src="media/jobsim-introduction.mp4" type="video/mp4">
+        Your browser does not support HTML video.
+      </video>
+      <button class="video-replay" id="video-replay" type="button" hidden>Play introduction</button>
+      <button class="intro-music-toggle" id="intro-music-toggle" type="button" aria-pressed="false" aria-label="Turn intro music on">
+        <i data-lucide="volume-x"></i><span>Music off</span>
+      </button>
+      <span class="intro-music-status" id="intro-music-status" role="status" aria-live="polite"></span>
+      <audio id="intro-music" preload="none" loop>
+        <source src="media/jobsim-corporate-loop.wav" type="audio/wav">
+      </audio>
+    </div>
+    <div class="hero-copy">
+      <h1 id="hero-title">YOUR CAREER STARTS HERE</h1>
+      <p>Experience Real-World AI Interviews</p>
+      <button class="btn btn-purple btn-large" id="enter-portal" type="button" aria-controls="mode-menu" aria-expanded="false">ENTER INTERVIEW PORTAL</button>
+    </div>
+  </section>
+
+  <section class="landing-menu" id="mode-menu" aria-labelledby="menu-title">
+    <div class="landing-menu-head"><span class="eyebrow">CHOOSE YOUR EXPERIENCE</span><h2 id="menu-title">How would you like to prepare?</h2><p>Track your progress through the interview rounds, or practise a round independently and review its separate result.</p></div>
+    <div class="mode-cards">
+      <article class="mode-card complete-mode">
+        <div class="mode-icon"><i data-lucide="building-2"></i></div><span class="badge purple">COMPLETE INTERVIEW</span>
+        <h3>Complete Interview</h3><p>Follow the full recruitment journey and keep your results together across all four interview rounds.</p>
+        <ol class="mode-steps"><li>Aptitude</li><li>Technical / Coding</li><li>HR Interview</li><li>Role-Based Interview</li></ol>
+        <p class="mode-passmark">Pass mark: <strong>70 / 100</strong> (administrator configurable)</p>
+        <div class="mode-actions"><a class="btn btn-primary" href="login.html?mode=complete">Continue to complete interview</a><a class="small" href="register.html?mode=complete">Create account</a></div>
+      </article>
+      <article class="mode-card practice-mode">
+        <div class="mode-icon"><i data-lucide="dumbbell"></i></div><span class="badge">INDIVIDUAL PRACTICE</span>
+        <h3>Practice Any Round</h3><p>Choose any round from your dashboard, then start an independent practice attempt without changing your complete-interview results.</p>
+        <div class="practice-preview"><span><i data-lucide="brain"></i>Aptitude</span><span><i data-lucide="code-2"></i>Technical / Coding</span><span><i data-lucide="messages-square"></i>HR Interview</span><span><i data-lucide="briefcase"></i>Role-Based</span></div>
+        <p class="mode-passmark">Practise at your own pace and review each attempt separately.</p>
+        <div class="mode-actions"><a class="btn btn-outline" href="login.html?mode=practice">Choose a practice round</a><a class="small" href="register.html?mode=practice">Create account</a></div>
+      </article>
+    </div>
+    <div class="landing-trust"><span><i data-lucide="shield-check"></i> Scores are calculated from your answers</span><span><i data-lucide="mic-2"></i> Voice with typing fallback</span><span><i data-lucide="bar-chart-3"></i> Skill-wise feedback</span></div>
+  </section>
+</main>
+<footer class="site landing-footer">JobSim is a practice tool. Reports are not a placement guarantee.</footer>
+<script src="vendor/lucide.min.js"></script><script src="js/auth.js"></script><script src="js/voice.js"></script><script src="js/coaches.js"></script><script src="js/landing.js"></script>
 </body></html>

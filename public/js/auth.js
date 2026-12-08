@@ -17,6 +17,12 @@
     const headers = { 'Content-Type': 'application/json' };
     const t = getToken();
     if (t) headers.Authorization = 'Bearer ' + t;
+    try {
+      const mode = sessionStorage.getItem('jobsim_interview_mode');
+      if (mode === 'practice' || mode === 'complete') headers['X-Interview-Mode'] = mode;
+      const attemptId = sessionStorage.getItem('jobsim_practice_attempt_id');
+      if (mode === 'practice' && attemptId) headers['X-Practice-Attempt'] = attemptId;
+    } catch (e) { /* request remains in complete mode if session storage is unavailable */ }
     let res;
     try {
       res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
@@ -67,6 +73,23 @@
 
   function logout() { clearSession(); location.href = 'login.html'; }
 
+  function setInterviewMode(mode, roundNumber, forceNew) {
+    try {
+      const previousMode = sessionStorage.getItem('jobsim_interview_mode');
+      const previousRound = sessionStorage.getItem('jobsim_practice_round');
+      if (forceNew || mode !== 'practice' || previousMode !== 'practice' || String(roundNumber) !== previousRound) {
+        sessionStorage.removeItem('jobsim_practice_attempt_id');
+      }
+      sessionStorage.setItem('jobsim_interview_mode', mode === 'practice' ? 'practice' : 'complete');
+      if (mode === 'practice' && roundNumber) sessionStorage.setItem('jobsim_practice_round', String(roundNumber));
+      else sessionStorage.removeItem('jobsim_practice_round');
+    } catch (e) { /* session storage is an optional resume convenience */ }
+  }
+
+  function setPracticeAttemptId(id) {
+    try { if (id) sessionStorage.setItem('jobsim_practice_attempt_id', String(id)); } catch (e) { /* server still owns the attempt */ }
+  }
+
   // Builds the sidebar + top bar around <main id="content"> and enforces login
   function initShell(active) {
     const user = getUser();
@@ -76,9 +99,9 @@
     const links = [
       ['dashboard', 'dashboard.html', 'layout-dashboard', 'Dashboard'],
       ['aptitude', 'aptitude.html', 'brain', 'Aptitude Round'],
-      ['coding', 'coding.html', 'code-2', 'Coding Round'],
       ['technical', 'technical.html', 'messages-square', 'Technical Interview'],
-      ['hr', 'hr.html', 'users', 'HR Interview'],
+      ['coding', 'coding.html', 'code-2', 'Programming Round'],
+      ['hr', 'hr.html', 'briefcase', 'HR Interview'],
       ['history', 'history.html', 'history', 'Assessment History'],
       ['final', 'results.html?final=1', 'file-badge', 'Final Report'],
       ['profile', 'profile.html', 'user-round', 'My Profile']
@@ -86,7 +109,7 @@
     const initials = user.fullName.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
     const side = document.createElement('aside');
     side.className = 'sidebar'; side.id = 'sidebar';
-    side.innerHTML = `<div class="brand"><span class="brand-mark"><i data-lucide="briefcase-business"></i></span>JobSim</div>
+    side.innerHTML = `<div class="brand"><span class="brand-mark"><i data-lucide="briefcase"></i></span>JobSim</div>
       <nav class="nav" aria-label="Main">${links.map(l => `<a href="${l[1]}" class="${l[0] === active ? 'active' : ''}" ${l[0] === active ? 'aria-current="page"' : ''}><i data-lucide="${l[2]}"></i>${l[3]}</a>`).join('')}</nav>
       <div class="sidebar-foot"><div class="user-chip"><span class="avatar">${esc(initials)}</span><div><div class="name">${esc(user.fullName)}</div><div class="role">Student</div></div></div>
       <button class="btn btn-outline btn-block" id="logout-btn"><i data-lucide="log-out"></i>Log out</button></div>`;
@@ -107,14 +130,18 @@
   const loading = (msg) => `<div class="loading"><span class="spinner"></span>${esc(msg || 'Loading...')}</div>`;
   const emptyState = (icon, title, text, action) => `<div class="empty"><div class="ico"><i data-lucide="${icon}"></i></div><h3>${esc(title)}</h3><p>${esc(text)}</p>${action || ''}</div>`;
 
-  window.JobSim = { api, esc, toast, confirmDialog, setLoading, getUser, getToken, saveSession, clearSession, initShell, icons, fmtDate, fmtDay, statusBadge, loading, emptyState, logout, STATUS };
+  window.JobSim = { api, esc, toast, confirmDialog, setLoading, getUser, getToken, saveSession, clearSession, initShell, icons, fmtDate, fmtDay, statusBadge, loading, emptyState, logout, setInterviewMode, setPracticeAttemptId, STATUS };
 
   // ---------- Login / register pages ----------
   document.addEventListener('DOMContentLoaded', () => {
     icons();
     const loginForm = document.getElementById('login-form');
     const regForm = document.getElementById('register-form');
-    if ((loginForm || regForm) && getToken() && getUser()) { location.href = getUser().role === 'admin' ? 'admin.html' : 'dashboard.html'; return; }
+    if ((loginForm || regForm) && getToken() && getUser()) {
+      const mode = new URLSearchParams(location.search).get('mode');
+      location.href = getUser().role === 'admin' ? 'admin.html' : `dashboard.html${mode === 'practice' ? '?mode=practice' : ''}`;
+      return;
+    }
     if (new URLSearchParams(location.search).get('expired')) toast('Your session expired. Please log in again.', 'warn');
 
     const setErr = (form, name, msg) => { const el = form.querySelector(`[data-err="${name}"]`); if (el) el.textContent = msg || ''; };
@@ -133,7 +160,7 @@
         const data = await api('POST', '/api/auth/login', { email, password });
         if (data.user.role === 'admin') throw new Error('Administrators sign in from the admin page.');
         saveSession(data.token, data.user);
-        location.href = 'dashboard.html';
+        location.href = `dashboard.html${new URLSearchParams(location.search).get('mode') === 'practice' ? '?mode=practice' : ''}`;
       } catch (err) { toast(err.message, 'error'); setLoading(btn, false); }
     });
 
@@ -153,7 +180,7 @@
         try {
           const data = await api('POST', '/api/auth/register', f);
           saveSession(data.token, data.user);
-          location.href = 'dashboard.html';
+          location.href = `dashboard.html${new URLSearchParams(location.search).get('mode') === 'practice' ? '?mode=practice' : ''}`;
         } catch (err) {
           if (err.status === 409) setErr(regForm, 'email', err.message);
           toast(err.message, 'error'); setLoading(btn, false);

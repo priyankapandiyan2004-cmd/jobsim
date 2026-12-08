@@ -12,8 +12,13 @@ const EXPECT_JUDGE0 = process.env.EXPECT_JUDGE0 === '1';
 let pass = 0, fail = 0;
 const ok = (cond, name, extra) => { cond ? pass++ : fail++; console.log(`${cond ? 'PASS' : 'FAIL'}  ${name}${!cond && extra !== undefined ? '  -> ' + JSON.stringify(extra) : ''}`); };
 
-async function api(method, path, token, body) {
-  const r = await fetch(BASE + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+async function api(method, path, token, body, mode, practiceAttemptId) {
+  const r = await fetch(BASE + path, { method, headers: {
+    'content-type': 'application/json',
+    ...(token ? { authorization: 'Bearer ' + token } : {}),
+    ...(mode ? { 'x-interview-mode': mode } : {}),
+    ...(practiceAttemptId ? { 'x-practice-attempt': practiceAttemptId } : {})
+  }, body: body ? JSON.stringify(body) : undefined });
   let j = {}; try { j = await r.json(); } catch (e) { /* no body */ }
   return { status: r.status, body: j };
 }
@@ -36,6 +41,9 @@ function goodTechnical(q) {
   return `This concept can be explained clearly. ${q.keywords.join(', ')} are the important ideas here. For example, I would describe how ${q.keywords.slice(0, 3).join(' and ')} work together in a real application and why it matters for developers.`;
 }
 function goodHR(q) {
+  if (!q) {
+    return 'In my academic project, I collaborated with a team to build and test a useful feature. I explained my approach, listened to feedback, validated the result and improved it through iteration. I learned to communicate clearly, manage challenges and consider the user. For example, I documented a problem, compared possible solutions and tested the final outcome. I am motivated to keep learning, contribute to the company and take responsibility for quality.';
+  }
   return `I am a final year MCA student and I enjoy ${q.keywords[0]} and ${q.keywords[1]}. For example, in my academic project I built a full-stack application with a small team of three members. ${q.keywords.slice(2, 6).join(', ')} are important to me. I try to communicate clearly and learn from every experience. My goal is to contribute to the company while I continue to grow my skills.`;
 }
 
@@ -68,15 +76,105 @@ function goodHR(q) {
 
   // ---------- Protection ----------
   r = await api('GET', '/api/rounds'); ok(r.status === 401, 'rounds requires login');
+  r = await api('GET', '/api/hr/capabilities'); ok(r.status === 401, 'HR capabilities require login');
+  r = await api('GET', '/api/hr/capabilities', token);
+  ok(r.status === 200 && r.body.aiConfigured === Boolean(process.env.AI_API_KEY) && r.body.adaptiveFollowUps === Boolean(process.env.AI_API_KEY) && r.body.speechToTextConfigured === Boolean(process.env.OPENAI_API_KEY), 'HR capabilities report configured AI and speech services');
+  r = await fetch(BASE + '/api/hr/transcribe', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'audio/webm' },
+    body: Buffer.from([1, 2, 3])
+  });
+  ok(r.status === 409, 'speech transcription requires an active HR attempt');
   r = await api('GET', '/api/admin/students', token); ok(r.status === 403, 'student blocked from admin API', r);
   r = await api('GET', '/api/rounds', token);
-  ok(r.status === 200 && r.body.rounds.length === 4 && r.body.rounds[0].status === 'unlocked' && r.body.rounds[1].status === 'locked', 'dashboard rounds: R1 unlocked, others locked', r.body.rounds && r.body.rounds.map(x => x.status));
-  r = await api('POST', '/api/rounds/2/start', token); ok(r.status === 403, 'cannot start Round 2 while locked');
-  r = await api('POST', '/api/rounds/4/start', token); ok(r.status === 403, 'cannot start Round 4 while locked');
-  r = await api('GET', '/api/coding/problems', token); ok(r.status === 403, 'coding problems blocked while locked');
-  r = await api('POST', '/api/technical/submit', token, { answers: [] }); ok(r.status === 403, 'technical submit blocked while locked');
+  ok(r.status === 200 && r.body.rounds.length === 4 && r.body.rounds.every(round => round.status === 'unlocked'), 'all rounds are independently available', r.body.rounds && r.body.rounds.map(x => x.status));
+  const displayRounds = r.body.rounds.slice().sort((a, b) => a.displayNumber - b.displayNumber);
+  ok(displayRounds.map(round => round.title).join('|') === 'Aptitude Round|Technical Interview|Programming Round|HR Interview', 'dashboard display order matches the four distinct rounds');
+  r = await api('POST', '/api/rounds/4/start', token);
+  ok(r.status === 200 && r.body.roundNumber === 4, 'Round 4 starts directly before other rounds');
+  r = await api('GET', '/api/hr/questions', token); ok(r.status === 200 && r.body.questions.length >= 15, 'Round 4 questions load without earlier rounds');
+  if (!process.env.AI_API_KEY) {
+    const introduction = r.body.questions.find(question => question.question === 'Tell me about yourself.');
+    const introTurn = await api('POST', '/api/hr/evaluate', token, {
+      questionId: introduction.id,
+      answer: 'I am Priyanka. I am pursuing MCA and I know HTML and CSS.',
+      virtualInterview: true,
+      askedQuestions: [introduction.question]
+    });
+    ok(introTurn.status === 200 && introTurn.body.evaluation.breakdown.relevance >= 60
+      && introTurn.body.evaluation.scoreOutOf10 >= 5
+      && /project|interest/.test(introTurn.body.conversation.followUpQuestion || ''),
+    'self-introductions recognize education and skills and prompt for missing experience');
+  }
+  if (!process.env.OPENAI_API_KEY) {
+    const transcriptionFallback = await fetch(BASE + '/api/hr/transcribe', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'audio/webm' },
+      body: Buffer.from([1, 2, 3])
+    });
+    const fallbackBody = await transcriptionFallback.json();
+    ok(transcriptionFallback.status === 503 && /OPENAI_API_KEY/.test(fallbackBody.message), 'speech fallback clearly reports missing server configuration');
+  }
+  r = await api('POST', '/api/rounds/3/start', token); ok(r.status === 200 && r.body.roundNumber === 3, 'Round 3 starts independently');
+  r = await api('GET', '/api/technical/questions', token); ok(r.status === 200 && r.body.questions.length >= 15, 'technical questions load independently');
+  r = await api('POST', '/api/rounds/2/start', token); ok(r.status === 200 && r.body.roundNumber === 2, 'Round 2 starts independently');
+  r = await api('GET', '/api/coding/problems', token); ok(r.status === 200, 'coding problems open after an independent start');
+  r = await api('POST', '/api/technical/submit', token, { answers: [] }); ok(r.status === 400, 'technical submit validates answers after independent start');
   r = await api('GET', '/api/results/final', token); ok(r.status === 403, 'final report blocked before all rounds passed');
   r = await api('GET', '/api/aptitude/questions', token); ok(r.status === 409, 'aptitude questions need an active attempt');
+  r = await api('POST', '/api/rounds/4/start', token, { role: 'Python Developer' }, 'practice');
+  ok(r.status === 200 && r.body.mode === 'practice' && r.body.role === 'Python Developer', 'individual practice can start the HR interview independently', r.body);
+  const practiceId = r.body.practiceAttemptId;
+  r = await api('GET', '/api/hr/questions', token, undefined, 'practice', practiceId);
+  ok(r.status === 200 && r.body.role === 'Python Developer' && r.body.questions[0].category === 'Python', 'practice interview uses selected-role questions', r.body.role);
+  const pq = r.body.questions[0];
+  r = await api('PUT', '/api/rounds/4/answers', token, { answers: { [pq.id]: 'A Python developer should validate input, handle errors, and test the implementation.' } }, 'practice', practiceId);
+  ok(r.status === 200, 'practice draft is saved separately');
+  r = await api('GET', '/api/hr/questions', token, undefined, 'practice', practiceId);
+  ok(r.body.savedAnswers[pq.id].startsWith('A Python developer'), 'practice draft resumes from the server');
+  r = await api('POST', '/api/hr/evaluate', token, { questionId: pq.id, answer: r.body.savedAnswers[pq.id] }, 'practice', practiceId);
+  ok(r.status === 200 && r.body.evaluation.score > 0, 'practice answer receives real rubric evaluation');
+  if (!process.env.AI_API_KEY) {
+    const relevantAnswer = 'I used Python generators to stream records without exhausting memory. I validated invalid rows, handled exceptions and wrote tests. For example, my academic project processed a large CSV reliably.';
+    const relevantTurn = await api('POST', '/api/hr/evaluate', token, {
+      questionId: pq.id, answer: relevantAnswer, virtualInterview: true, askedQuestions: [pq.question]
+    }, 'practice', practiceId);
+    ok(relevantTurn.status === 200 && relevantTurn.body.conversationSource === 'rubric'
+      && relevantTurn.body.evaluation.scoreOutOf10 > 0
+      && relevantTurn.body.conversation.spokenReply.includes(`${relevantTurn.body.evaluation.scoreOutOf10}/10`),
+    'HR voice flow returns a grounded rubric response and score out of 10');
+    const unrelatedTurn = await api('POST', '/api/hr/evaluate', token, {
+      questionId: pq.id, answer: 'I enjoy films and music on weekends.', virtualInterview: true, askedQuestions: [pq.question]
+    }, 'practice', practiceId);
+    ok(unrelatedTurn.status === 200 && unrelatedTurn.body.conversationSource === 'rubric'
+      && unrelatedTurn.body.evaluation.breakdown.relevance === 0
+      && unrelatedTurn.body.conversation.followUpQuestion
+      && unrelatedTurn.body.conversation.spokenReply !== relevantTurn.body.conversation.spokenReply,
+    'an unrelated answer receives distinct relevance feedback and a guiding follow-up');
+    const clarificationTurn = await api('POST', '/api/hr/evaluate', token, {
+      questionId: pq.id,
+      answer: 'I streamed each record with a generator and validated invalid rows before testing.',
+      virtualInterview: true,
+      conversationOnly: true,
+      prompt: 'Could you explain how you handled invalid CSV rows?',
+      askedQuestions: [pq.question, unrelatedTurn.body.conversation.followUpQuestion],
+      conversationHistory: [{ question: pq.question, answer: 'I enjoy films and music on weekends.' }]
+    }, 'practice', practiceId);
+    ok(clarificationTurn.status === 200 && clarificationTurn.body.conversationSource === 'rubric'
+      && clarificationTurn.body.evaluation.scoreOutOf10 > 0 && !clarificationTurn.body.conversation.followUpQuestion,
+    'rubric follow-up answers are evaluated in context and then continue to the prepared questions');
+  }
+  r = await api('POST', '/api/hr/submit', token, { answers: [{ questionId: pq.id, answer: 'A Python developer validates input, handles errors and tests the implementation with measurable examples.' }] }, 'practice', practiceId);
+  const practiceResultId = r.body.resultId;
+  ok(r.status === 201, 'independent practice result is saved', r.body);
+  r = await api('GET', '/api/rounds', token);
+  ok(r.body.rounds[1].status === 'in_progress' && r.body.rounds[3].status === 'in_progress', 'practice attempts remain separate from complete-round progress');
+  r = await api('GET', '/api/results/' + practiceResultId, token);
+  ok(r.status === 200 && r.body.result.mode === 'practice', 'practice result is explicitly stored with practice mode');
+  r = await api('GET', '/api/results/history', token);
+  ok(!r.body.results.some(item => item.id === practiceResultId), 'complete interview history excludes practice');
+  r = await api('GET', '/api/results/practice-history', token);
+  ok(r.body.results.some(item => item.id === practiceResultId), 'individual practice has a separate history');
 
   // ---------- Round 1: aptitude ----------
   r = await api('POST', '/api/rounds/1/start', token);
@@ -93,8 +191,8 @@ function goodHR(q) {
   r = await api('POST', '/api/aptitude/submit', token, { answers: wrong, percentage: 100, passed: true });
   ok(r.status === 201 && r.body.percentage === 0 && r.body.passed === false, 'all-wrong aptitude fails (client score ignored)', r.body);
   r = await api('GET', '/api/rounds', token);
-  ok(r.body.rounds[0].status === 'failed' && r.body.rounds[1].status === 'locked', 'after failing R1: failed, R2 stays locked', r.body.rounds.map(x => x.status));
-  r = await api('POST', '/api/rounds/2/start', token); ok(r.status === 403, 'R2 still locked after failed R1');
+  ok(r.body.rounds[0].status === 'failed' && r.body.rounds[1].status === 'in_progress', 'failing R1 does not lock an independent R2 attempt', r.body.rounds.map(x => x.status));
+  r = await api('POST', '/api/rounds/2/start', token); ok(r.status === 200 && r.body.resumed, 'R2 remains accessible after failing R1');
   r = await api('POST', '/api/aptitude/submit', token, { answers: wrong }); ok(r.status === 409, 'cannot resubmit without a new attempt');
   const failedResultId = (await api('GET', '/api/results/history', token)).body.results[0].id;
 
@@ -109,12 +207,12 @@ function goodHR(q) {
   r = await api('GET', '/api/results/' + aptResultId, token);
   ok(r.body.result.details.correct === 16 && r.body.result.details.incorrect === 1 && r.body.result.details.unanswered === 3 && r.body.result.details.review.length === 20, 'aptitude result: 16 correct / 1 incorrect / 3 unanswered with review');
   r = await api('GET', '/api/rounds', token);
-  ok(r.body.rounds[0].status === 'passed' && r.body.rounds[1].status === 'unlocked' && r.body.rounds[2].status === 'locked', 'after passing R1: R2 unlocked, R3 locked');
+  ok(r.body.rounds[0].status === 'passed' && r.body.rounds[1].status === 'in_progress' && r.body.rounds[2].status === 'in_progress', 'passing R1 does not change access to other active rounds');
 
   // ---------- Round 2: coding ----------
-  r = await api('POST', '/api/rounds/3/start', token); ok(r.status === 403, 'R3 locked before R2 passed');
+  r = await api('POST', '/api/rounds/3/start', token); ok(r.status === 200 && r.body.resumed, 'R3 remains accessible before R2 passes');
   r = await api('POST', '/api/rounds/2/start', token);
-  ok(r.status === 200 && r.body.questionCount === 5, 'start coding round: 5 problems', r.body);
+  ok(r.status === 200 && r.body.questionCount === 5, 'start programming round independently: 5 problems', r.body);
   const mode = r.body.executionMode;
   ok(mode === (EXPECT_JUDGE0 ? 'judge0' : 'demo'), `execution mode is ${mode}`);
   r = await api('GET', '/api/coding/problems', token);
@@ -130,7 +228,7 @@ function goodHR(q) {
   ok(r.status === 201 && r.body.score === 0, 'junk code scores 0', r.body.score);
   r = await api('POST', '/api/coding/finish', token);
   ok(r.status === 201 && r.body.passed === false, 'finishing coding with ~0% fails', r.body);
-  r = await api('POST', '/api/rounds/3/start', token); ok(r.status === 403, 'R3 locked after failed coding');
+  r = await api('POST', '/api/rounds/3/start', token); ok(r.status === 200, 'R3 remains accessible after failed programming round');
 
   r = await api('POST', '/api/rounds/2/start', token);
   r = await api('GET', '/api/coding/problems', token);
@@ -169,11 +267,12 @@ function goodHR(q) {
   r = await api('GET', '/api/technical/questions', token);
   const tq = r.body.questions; ok(tq.length >= 15 && r.body.evaluationMethod === 'rubric', 'technical questions + rubric method reported');
   const tdocs = await loadQuestionsForTest(tq);
+  ok(tdocs.every(question => question.roundType === 'technical'), 'Technical round contains no HR questions');
   const tmap = Object.fromEntries(tdocs.map(q => [String(q._id), q]));
   r = await api('POST', '/api/technical/submit', token, { answers: tq.map(q => ({ questionId: q.id, answer: '   ' })) }); ok(r.status === 400, 'blank technical submission rejected');
   r = await api('POST', '/api/technical/submit', token, { answers: tq.map(q => ({ questionId: q.id, answer: 'idk' })) });
   ok(r.status === 201 && r.body.passed === false && r.body.evaluationMethod === 'rubric', 'poor technical answers fail', r.body);
-  r = await api('POST', '/api/rounds/4/start', token); ok(r.status === 403, 'R4 locked after failed R3');
+  r = await api('POST', '/api/rounds/4/start', token); ok(r.status === 200, 'HR round remains accessible after failed technical round');
   r = await api('POST', '/api/rounds/3/start', token); r = await api('GET', '/api/technical/questions', token);
   r = await api('POST', '/api/technical/submit', token, { answers: r.body.questions.map(q => ({ questionId: q.id, answer: goodTechnical(tmap[q.id]) })) });
   ok(r.status === 201 && r.body.passed === true, 'good technical answers pass', r.body);

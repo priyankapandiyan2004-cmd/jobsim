@@ -1,6 +1,10 @@
 const router = require('express').Router();
+const express = require('express');
 const c = require('../controllers/hrController');
 const { protect } = require('../middleware/authMiddleware');
+router.get('/capabilities', protect, c.capabilities);
 router.get('/questions', protect, c.getQuestions);
+router.post('/evaluate', protect, c.evaluate);
+router.post('/transcribe', protect, express.raw({ type: /^audio\/(?:webm|ogg|mp4|mpeg|wav|x-wav)(?:;.*)?$/i, limit: '8mb' }), c.transcribe);
 router.post('/submit', protect, c.submit);
 module.exports = router;

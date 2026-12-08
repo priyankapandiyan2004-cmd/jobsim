@@ -12,17 +12,18 @@ function inOrder(ids, docs) {
 }
 
 exports.getQuestions = asyncHandler(async (req, res) => {
-  const { progress, settings } = await R.requireActiveAttempt(req.user._id, 1);
+  const { progress, settings } = await R.requireActiveAttempt(req.user._id, 1, req);
   const docs = await Question.find({ _id: { $in: progress.activeQuestionIds } }).select('category question options');
   res.json({
     durationSeconds: settings.assessmentSettings.aptitudeMinutes * 60,
     remainingSeconds: R.remainingSeconds(progress, 1, settings),
+    savedAnswers: progress.savedAnswers || {},
     questions: inOrder(progress.activeQuestionIds, docs).map(q => ({ id: q._id, category: q.category, question: q.question, options: q.options }))
   });
 });
 
 exports.submit = asyncHandler(async (req, res) => {
-  const { progress, settings } = await R.requireActiveAttempt(req.user._id, 1);
+  const { progress, settings, mode } = await R.requireActiveAttempt(req.user._id, 1, req);
   const answers = req.body && req.body.answers;
   if (!answers || typeof answers !== 'object' || Array.isArray(answers)) throw new HttpError(400, 'answers must be an object of questionId -> option index');
 
@@ -49,14 +50,15 @@ exports.submit = asyncHandler(async (req, res) => {
   const percentage = S.round2((correct / total) * 100);
   const timeTaken = Math.round((Date.now() - progress.startedAt.getTime()) / 1000);
 
-  const outcome = await S.recordAttempt(req.user._id, 1, percentage);
+  const outcome = await R.recordRoundResult(req.user._id, 1, percentage, req);
   const resultDoc = await Result.create({
-    userId: req.user._id, kind: 'round', roundNumber: 1, roundName: S.ROUNDS[1].title,
+    userId: req.user._id, kind: 'round', mode, roundNumber: 1, roundName: S.ROUNDS[1].title,
     percentage: outcome.percentage, passed: outcome.passed, passMark: outcome.passMark,
     details: {
       total, correct, incorrect: total - correct - unanswered, unanswered, timeTakenSeconds: timeTaken,
       performance: S.performanceLabel(percentage), byCategory, review
     }
   });
+  await R.completePracticeAttempt(req, progress, resultDoc._id, outcome);
   res.status(201).json({ resultId: resultDoc._id, percentage: outcome.percentage, passed: outcome.passed, passMark: outcome.passMark });
 });

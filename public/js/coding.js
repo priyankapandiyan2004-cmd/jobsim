@@ -12,14 +12,18 @@
   const LANG_LABEL = { python: 'Python', javascript: 'JavaScript', java: 'Java' };
 
   let problems = [], mode = 'demo', active = 0, lang = 'python', editor = null, drafts = {}, finishing = false;
+  let voice = null;
+  const pageParams = new URLSearchParams(location.search);
+  const practice = pageParams.get('mode') === 'practice';
+  JobSim.setInterviewMode(practice ? 'practice' : 'complete', practice ? 2 : undefined, pageParams.get('new') === '1');
+  if (pageParams.has('new')) { pageParams.delete('new'); history.replaceState(null, '', location.pathname + (pageParams.toString() ? '?' + pageParams.toString() : '')); }
   try { drafts = JSON.parse(sessionStorage.getItem(STORE) || '{}'); } catch (e) { drafts = {}; }
 
   async function init() {
     try {
       const { round, passMark } = await RoundIntro.status(2);
-      if (round.status === 'locked') { stage.innerHTML = RoundIntro.lockedHtml(2); icons(); return; }
       stage.innerHTML = RoundIntro.introHtml({
-        roundNumber: 2, title: 'Technical / Coding', intro: 'Solve beginner programming problems in Java, JavaScript or Python.', round, passMark,
+        roundNumber: 2, displayNumber: 3, title: 'Programming', intro: 'Solve programming problems in Java, JavaScript or Python.', round, passMark,
         facts: [['code-2', 'Problems', '5 problems'], ['languages', 'Languages', 'Java, JS, Python'], ['target', 'Pass mark', passMark + '%']],
         rules: ['Each problem is scored by the share of test cases your code passes. Round score = average of your best score on each problem.', 'Run Code tests the sample cases only. Submit Code checks every test case, including hidden ones, and saves the submission.', 'Programs read from standard input and print to standard output.', 'Click Finish round when you are done. Problems you skip count as zero.', 'Code runs in a sandbox (Judge0) on the server. If it is not configured, the page says so and uses a clearly labelled demo mode where code is NOT executed.']
       });
@@ -32,7 +36,8 @@
     const btn = document.getElementById('begin-btn');
     setLoading(btn, true, 'Starting');
     try {
-      await api('POST', '/api/rounds/2/start');
+      const started = await api('POST', '/api/rounds/2/start');
+      if (practice) JobSim.setPracticeAttemptId(started.practiceAttemptId);
       const data = await api('GET', '/api/coding/problems');
       problems = data.problems; mode = data.executionMode; active = 0;
       renderWorkspace(data.notice);
@@ -45,8 +50,9 @@
 
   function renderWorkspace(notice) {
     stage.innerHTML = `
-      <div class="page-head"><div><h1>Coding Round</h1><p>Solve the problems below, then finish the round to get your score.</p></div>
+      <div class="page-head"><div><h1>Programming Round</h1><p>Solve the problems below, then finish the round to get your score.</p></div>
         <button class="btn btn-purple" id="finish"><i data-lucide="flag"></i>Finish round</button></div>
+    <div id="voice-tools"></div>
       ${mode === 'demo' ? `<div class="callout warn">${esc(notice || 'DEMO MODE: code is not executed.')} To run real tests, add JUDGE0_API_URL and JUDGE0_API_KEY to the server's .env file and restart.</div>` : '<div class="callout info">Code is executed in a Judge0 sandbox with time and memory limits.</div>'}
       <div class="problem-list" id="tabs"></div>
       <div class="code-layout"><section class="card" id="problem"></section>
@@ -58,6 +64,12 @@
           <div class="card" id="output"><h3>Output</h3><p class="muted small" style="margin:0">Run your code to see test case results here.</p></div>
           <div class="card" id="history"></div></section></div>`;
     icons();
+    if (voice) voice.stop();
+    voice = JobSimVoice.create(document.getElementById('voice-tools'), {
+      listen: false,
+      getQuestion: readProblem
+    });
+    voice.speak(`Round 3: Programming assessment. Solve practical programming tasks in Java, JavaScript or Python. ${mode === 'demo' ? 'Code execution is not configured; demo scores are provisional static checks and code is not run.' : 'Your code is executed against the visible and hidden tests.'} ${readProblem()}`);
     mountEditor();
     renderTabs(); renderProblem(); loadHistory();
     document.getElementById('lang').addEventListener('change', e => { storeDraft(); lang = e.target.value; setEditorContent(); });
@@ -88,11 +100,18 @@
   function renderTabs() {
     const tabs = document.getElementById('tabs');
     tabs.innerHTML = problems.map((p, i) => `<button class="problem-tab ${i === active ? 'active' : ''}" data-i="${i}">${i + 1}. ${esc(p.title)}<span class="score ${p.bestScore === 100 ? 'full' : ''}">${p.bestScore}%</span></button>`).join('');
-    tabs.querySelectorAll('.problem-tab').forEach(b => b.addEventListener('click', () => { storeDraft(); active = Number(b.dataset.i); renderTabs(); renderProblem(); setEditorContent(); document.getElementById('output').innerHTML = '<h3>Output</h3><p class="muted small" style="margin:0">Run your code to see test case results here.</p>'; loadHistory(); }));
+    tabs.querySelectorAll('.problem-tab').forEach(b => b.addEventListener('click', () => { storeDraft(); active = Number(b.dataset.i); renderTabs(); renderProblem(); setEditorContent(); document.getElementById('output').innerHTML = '<h3>Output</h3><p class="muted small" style="margin:0">Run your code to see test case results here.</p>'; loadHistory(); if (voice) voice.speak(readProblem()); }));
+  }
+
+  function readProblem() {
+    if (!problems.length || !problems[active]) return 'No coding problem is currently selected.';
+    const p = problems[active];
+    return `Problem ${active + 1}. ${p.title}. ${p.description} Input: ${p.inputDescription} Output: ${p.outputDescription} Sample input: ${p.sampleInput}. Sample output: ${p.sampleOutput}.`;
   }
 
   function renderProblem() {
     const p = problems[active];
+    if (window.JobSimCoaches) window.JobSimCoaches.setAnimationState('curious');
     document.getElementById('problem').innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><h2>${esc(p.title)}</h2><span class="badge purple">${esc(p.difficulty)}</span></div>
       <p>${esc(p.description)}</p>
       <h3>Input</h3><p class="muted">${esc(p.inputDescription)}</p><h3>Output</h3><p class="muted">${esc(p.outputDescription)}</p>
@@ -122,15 +141,19 @@
     const body = { problemId: problems[active].id, language: lang, code: code() };
     storeDraft();
     setLoading(btn, true, kind === 'run' ? 'Running' : 'Submitting');
+    if (window.JobSimCoaches) window.JobSimCoaches.setAnimationState('thinking');
     try {
       const res = await api('POST', '/api/coding/' + kind, body);
       renderResults(res, kind === 'run' ? 'Run result' : 'Submission result');
+      if (res.executed === true && Array.isArray(res.results) && res.results.length && window.JobSimCoaches) {
+        window.JobSimCoaches.setScore(res.results.filter(test => test.passed).length / res.results.length * 100);
+      } else if (window.JobSimCoaches) window.JobSimCoaches.setAnimationState('guiding');
       if (kind === 'submit') {
         problems[active].bestScore = res.bestScore; renderTabs();
         toast(res.mode === 'demo' ? 'Submission saved (demo mode: code was not executed).' : `Submission saved: ${res.score}%`, res.score === 100 ? 'success' : 'info');
         loadHistory();
       }
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { if (window.JobSimCoaches) window.JobSimCoaches.setAnimationState('supportive'); toast(e.message, 'error'); }
     setLoading(btn, false);
   }
 
@@ -153,6 +176,7 @@
     try {
       const res = await api('POST', '/api/coding/finish');
       sessionStorage.removeItem(STORE);
+      JobSim.setInterviewMode('complete');
       location.href = 'results.html?id=' + res.resultId;
     } catch (e) { finishing = false; setLoading(btn, false); toast(e.message, 'error'); if (e.status === 409) setTimeout(() => (location.href = 'dashboard.html'), 2500); }
   }

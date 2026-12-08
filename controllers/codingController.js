@@ -31,7 +31,7 @@ async function attemptScores(userId, progress) {
 }
 
 exports.listProblems = asyncHandler(async (req, res) => {
-  const { progress } = await R.requireActiveAttempt(req.user._id, 2);
+  const { progress } = await R.requireActiveAttempt(req.user._id, 2, req);
   const docs = await CodingProblem.find({ _id: { $in: progress.activeQuestionIds } });
   const best = await attemptScores(req.user._id, progress);
   const order = progress.activeQuestionIds.map(String);
@@ -44,7 +44,7 @@ exports.listProblems = asyncHandler(async (req, res) => {
 });
 
 exports.getProblem = asyncHandler(async (req, res) => {
-  const { progress } = await R.requireActiveAttempt(req.user._id, 2);
+  const { progress } = await R.requireActiveAttempt(req.user._id, 2, req);
   const p = await loadProblem(progress, req.params.id);
   res.json({ problem: publicProblem(p), executionMode: exec.mode() });
 });
@@ -60,7 +60,7 @@ function validateBody(body) {
 // Run against the sample (non-hidden) test cases only; nothing is saved
 exports.run = asyncHandler(async (req, res) => {
   const { problemId, language, code } = validateBody(req.body);
-  const { progress } = await R.requireActiveAttempt(req.user._id, 2);
+  const { progress } = await R.requireActiveAttempt(req.user._id, 2, req);
   const p = await loadProblem(progress, problemId);
   if (!p.supportedLanguages.includes(language)) throw new HttpError(400, 'Language not supported for this problem');
   if (exec.mode() === 'demo') {
@@ -78,12 +78,13 @@ exports.run = asyncHandler(async (req, res) => {
 
 exports.submit = asyncHandler(async (req, res) => {
   const { problemId, language, code } = validateBody(req.body);
-  const { progress } = await R.requireActiveAttempt(req.user._id, 2);
+  const { progress, mode: interviewMode } = await R.requireActiveAttempt(req.user._id, 2, req);
   const p = await loadProblem(progress, problemId);
   if (!p.supportedLanguages.includes(language)) throw new HttpError(400, 'Language not supported for this problem');
 
-  let mode = exec.mode(), results, score, status;
-  if (mode === 'judge0') {
+  const executionMode = exec.mode();
+  let results, score, status;
+  if (executionMode === 'judge0') {
     try {
       results = await exec.runTests(language, code, p.testCases);
     } catch (e) {
@@ -100,11 +101,11 @@ exports.submit = asyncHandler(async (req, res) => {
     status = ok ? 'Demo: static check passed (code NOT executed)' : 'Demo: static check failed (code NOT executed)';
   }
   const sub = await CodingSubmission.create({
-    userId: req.user._id, problemId: p._id, language, sourceCode: code, executionMode: mode,
+    userId: req.user._id, mode: interviewMode, problemId: p._id, language, sourceCode: code, executionMode,
     executionStatus: status, testCaseResults: results, score
   });
   const best = await attemptScores(req.user._id, progress);
-  res.status(201).json({ submissionId: sub._id, mode, executed: mode === 'judge0', message: mode === 'demo' ? DEMO_MESSAGE : null, status, score, results, bestScore: best[String(p._id)] || 0 });
+  res.status(201).json({ submissionId: sub._id, mode: executionMode, executed: executionMode === 'judge0', message: executionMode === 'demo' ? DEMO_MESSAGE : null, status, score, results, bestScore: best[String(p._id)] || 0 });
 });
 
 exports.submissions = asyncHandler(async (req, res) => {
@@ -116,7 +117,7 @@ exports.submissions = asyncHandler(async (req, res) => {
 
 // Student ends the coding round: score = average of the best score for each problem in this attempt
 exports.finish = asyncHandler(async (req, res) => {
-  const { progress } = await R.requireActiveAttempt(req.user._id, 2);
+  const { progress, mode } = await R.requireActiveAttempt(req.user._id, 2, req);
   const best = await attemptScores(req.user._id, progress);
   const probs = await CodingProblem.find({ _id: { $in: progress.activeQuestionIds } }).select('title');
   const ids = progress.activeQuestionIds.map(String);
@@ -124,9 +125,9 @@ exports.finish = asyncHandler(async (req, res) => {
   const percentage = S.round2(perProblem.reduce((s, p) => s + p.bestScore, 0) / perProblem.length);
   const usedDemo = await CodingSubmission.exists({ userId: req.user._id, problemId: { $in: ids }, createdAt: { $gte: progress.startedAt }, executionMode: 'demo' });
 
-  const outcome = await S.recordAttempt(req.user._id, 2, percentage);
+  const outcome = await R.recordRoundResult(req.user._id, 2, percentage, req);
   const resultDoc = await Result.create({
-    userId: req.user._id, kind: 'round', roundNumber: 2, roundName: S.ROUNDS[2].title,
+    userId: req.user._id, kind: 'round', mode, roundNumber: 2, roundName: S.ROUNDS[2].title,
     percentage: outcome.percentage, passed: outcome.passed, passMark: outcome.passMark,
     details: {
       performance: S.performanceLabel(percentage), executionMode: usedDemo ? 'demo' : 'judge0', perProblem,
@@ -134,5 +135,6 @@ exports.finish = asyncHandler(async (req, res) => {
       note: usedDemo ? 'Some submissions were checked in DEMO mode (code was not executed).' : ''
     }
   });
+  await R.completePracticeAttempt(req, progress, resultDoc._id, outcome);
   res.status(201).json({ resultId: resultDoc._id, percentage: outcome.percentage, passed: outcome.passed, passMark: outcome.passMark });
 });
